@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estimateur de cout tokens</title>
+  <meta name="description" content="Comparateur HTML statique de cout tokens par modele et par scenario.">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --page: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #dbe4ee;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --accent-hover: #1d4ed8;
+      --success: #15803d;
+      --warning: #b45309;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+      --radius: 16px;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--page);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 28px 16px 48px;
+    }
+
+    .app {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .header {
+      margin-bottom: 18px;
+    }
+
+    .header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+    }
+
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .step-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      box-shadow: var(--shadow);
+    }
+
+    .step-tab.active {
+      color: var(--accent);
+      border-color: rgba(37, 99, 235, 0.35);
+      background: rgba(37, 99, 235, 0.06);
+    }
+
+    .step-tab.done {
+      color: var(--text);
+    }
+
+    .step-tab:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .step-tab:focus-visible,
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .panel {
+      display: none;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .card-head,
+    .toolbar,
+    .actions,
+    .scenario-card-head,
+    .scenario-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-head,
+    .toolbar,
+    .scenario-card-head {
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .meta,
+    .left-note {
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .left-note {
+      margin-right: auto;
+    }
+
+    .button,
+    button {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover {
+      border-color: rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: transparent;
+    }
+
+    .toolbar-right,
+    .toolbar-left,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .source-pill,
+    .model-source {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .source-pill::before,
+    .model-source::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .source-pill.live,
+    .model-source.live {
+      color: var(--success);
+    }
+
+    .source-pill.fallback,
+    .model-source.fallback {
+      color: var(--warning);
+    }
+
+    .source-pill.loading {
+      color: var(--muted);
+    }
+
+    .scenario-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .scenario-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface-soft);
+      padding: 16px;
+    }
+
+    .scenario-card.active {
+      border-color: rgba(37, 99, 235, 0.35);
+      background: var(--accent-soft);
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(140px, 1fr));
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--accent);
+    }
+
+    .model-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .model-card {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      padding: 16px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+    }
+
+    .model-card:hover {
+      border-color: rgba(37, 99, 235, 0.35);
+      transform: translateY(-1px);
+    }
+
+    .model-card.selected {
+      border-color: rgba(37, 99, 235, 0.35);
+      background: var(--accent-soft);
+    }
+
+    .model-card input {
+      margin-top: 2px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .model-main {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .model-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .model-name {
+      font-size: 0.98rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .model-id,
+    .table-id,
+    .cell-sub {
+      color: var(--muted);
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .model-id {
+      margin-top: 2px;
+    }
+
+    .price-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .price-box,
+    .chart-card,
+    .scenario-tab {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-soft);
+    }
+
+    .price-box {
+      padding: 10px;
+    }
+
+    .price-box span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .price-box strong {
+      display: block;
+      font-size: 0.92rem;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .matrix-wrap,
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 16px;
+      background: var(--surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      font-size: 0.9rem;
+    }
+
+    th,
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background: rgba(15, 23, 42, 0.03);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: rgba(15, 23, 42, 0.02);
+    }
+
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cell-stack {
+      display: grid;
+      gap: 4px;
+    }
+
+    .table-model {
+      font-weight: 600;
+    }
+
+    .chart-card {
+      padding: 14px;
+    }
+
+    .scenario-tabs {
+      justify-content: flex-start;
+      margin-bottom: 16px;
+    }
+
+    .scenario-tab {
+      padding: 10px 14px;
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      background: var(--surface-soft);
+    }
+
+    .scenario-tab.active {
+      color: var(--accent);
+      border-color: rgba(37, 99, 235, 0.35);
+      background: rgba(37, 99, 235, 0.06);
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .chart-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+
+    .chart-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chart-legend span::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .legend-input {
+      color: var(--accent);
+    }
+
+    .legend-output {
+      color: #f59e0b;
+    }
+
+    .chart-empty,
+    .empty {
+      color: var(--muted);
+      font-size: 0.9rem;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      padding: 18px 14px;
+      text-align: center;
+    }
+
+    .chart-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .chart-row {
+      display: grid;
+      gap: 6px;
+    }
+
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: baseline;
+      font-size: 0.82rem;
+    }
+
+    .chart-head span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chart-head strong {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+    }
+
+    .bar-stack {
+      display: flex;
+      height: 100%;
+      border-radius: inherit;
+      overflow: hidden;
+      min-width: 6px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      min-width: 1px;
+    }
+
+    .bar-fill.input {
+      background: var(--accent);
+    }
+
+    .bar-fill.output {
+      background: #f59e0b;
+    }
+
+    @media (max-width: 860px) {
+      .scenario-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .field:first-child {
+        grid-column: 1 / -1;
+      }
+
+    }
+
+    @media (max-width: 760px) {
+      body {
+        padding: 20px 12px 36px;
+      }
+
+      .stepper,
+      .charts-grid,
+      .scenario-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .card {
+        padding: 16px;
+      }
+
+      .model-top {
+        flex-direction: column;
+      }
+
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>Estimateur de cout tokens</h1>
+    </header>
+
+    <div class="stepper" aria-label="Progression">
+      <button class="step-tab active" id="tab1" type="button" data-step="1">1 · Scenarios</button>
+      <button class="step-tab" id="tab2" type="button" data-step="2">2 · Modeles</button>
+      <button class="step-tab" id="tab3" type="button" data-step="3">3 · Comparer</button>
+    </div>
+
+    <section class="panel active" id="panel1">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="card-title">Scenarios</div>
+            <div class="meta" id="scenariosMeta">0 scenario</div>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" id="addScenario">Ajouter un scenario</button>
+          </div>
+        </div>
+        <div class="scenario-list" id="scenarioList"></div>
+      </div>
+      <div class="actions">
+        <span class="left-note">Etape 1 / 3</span>
+        <button class="btn-primary" id="goStep2">Choisir les modeles →</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel2">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="card-title">Modeles</div>
+            <div class="meta" id="modelsMeta">0 modele</div>
+          </div>
+          <div class="toolbar-right">
+            <span class="source-pill loading" id="sourceStatus">Chargement...</span>
+            <button type="button" id="refreshModels">Rafraichir</button>
+          </div>
+        </div>
+        <div class="model-grid" id="modelGrid">
+          <div class="empty">Chargement des modeles...</div>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="left-note">Etape 2 / 3</span>
+        <button class="btn-ghost" id="backTo1">← Retour</button>
+        <button class="btn-primary" id="goStep3" disabled>Comparer →</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel3">
+      <div class="card">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="card-title">Comparer</div>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" id="exportExcel">Exporter Excel</button>
+          </div>
+        </div>
+
+        <div class="matrix-wrap">
+          <table>
+            <thead>
+              <tr id="matrixHeadRow"></tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+
+        <div class="scenario-tabs" id="scenarioTabs"></div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-title">Par requete</div>
+            <div class="chart-legend">
+              <span class="legend-input">Input</span>
+              <span class="legend-output">Output</span>
+            </div>
+            <div id="requestChart"></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Modele</th>
+                <th class="num">Par requete</th>
+                <th class="num">Par mois</th>
+              </tr>
+            </thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="left-note">Etape 3 / 3</span>
+        <button class="btn-ghost" id="backTo1From3">← Scenarios</button>
+        <button class="btn-ghost" id="backTo2">← Modeles</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
+
+    // Pour ajouter un modele, ajoute une entree ici avec son id OpenRouter,
+    // ses alias eventuels et un fallback input/output en USD par 1M tokens.
+    const WATCHLIST = [
+      {
+        key: "gpt-4o-mini",
+        label: "GPT-4o mini",
+        id: "openai/gpt-4o-mini",
+        aliases: ["openai/gpt-4o-mini", "openai/gpt-4o-mini-2024-07-18"],
+        fallbackInput: 0.15,
+        fallbackOutput: 0.60
+      },
+      {
+        key: "gpt-4.1-mini",
+        label: "GPT-4.1 mini",
+        id: "openai/gpt-4.1-mini",
+        aliases: ["openai/gpt-4.1-mini", "openai/gpt-4.1-mini-2025-04-14"],
+        fallbackInput: 0.40,
+        fallbackOutput: 1.60
+      },
+      {
+        key: "gpt-5.4-mini",
+        label: "GPT-5.4 mini",
+        id: "openai/gpt-5.4-mini",
+        aliases: ["openai/gpt-5.4-mini"],
+        fallbackInput: 0.75,
+        fallbackOutput: 4.50
+      },
+      {
+        key: "mistral-small-3.2",
+        label: "Mistral Small 3.2",
+        id: "mistralai/mistral-small-3.2-24b-instruct",
+        aliases: ["mistralai/mistral-small-3.2-24b-instruct", "mistralai/mistral-small-3.2-24b-instruct-2506"],
+        fallbackInput: 0.06,
+        fallbackOutput: 0.18
+      },
+      {
+        key: "mistral-small-4",
+        label: "Mistral Small 4",
+        id: "mistralai/mistral-small-2603",
+        aliases: ["mistralai/mistral-small-2603"],
+        fallbackInput: 0.15,
+        fallbackOutput: 0.60
+      }
+    ];
+
+    const state = {
+      step: 1,
+      nextScenarioId: 2,
+      scenarios: [createScenario(1)],
+      activeScenarioId: 1,
+      models: [],
+      selectedKeys: new Set(),
+      isLoading: false
+    };
+
+    const elements = {
+      tabs: [1, 2, 3].map((n) => document.getElementById(`tab${n}`)),
+      panels: [1, 2, 3].map((n) => document.getElementById(`panel${n}`)),
+      scenariosMeta: document.getElementById("scenariosMeta"),
+      scenarioList: document.getElementById("scenarioList"),
+      addScenario: document.getElementById("addScenario"),
+      modelsMeta: document.getElementById("modelsMeta"),
+      sourceStatus: document.getElementById("sourceStatus"),
+      modelGrid: document.getElementById("modelGrid"),
+      matrixHeadRow: document.getElementById("matrixHeadRow"),
+      matrixBody: document.getElementById("matrixBody"),
+      scenarioTabs: document.getElementById("scenarioTabs"),
+      requestChart: document.getElementById("requestChart"),
+      resultsBody: document.getElementById("resultsBody"),
+      goStep2: document.getElementById("goStep2"),
+      goStep3: document.getElementById("goStep3"),
+      backTo1: document.getElementById("backTo1"),
+      backTo2: document.getElementById("backTo2"),
+      backTo1From3: document.getElementById("backTo1From3"),
+      refreshModels: document.getElementById("refreshModels"),
+      exportExcel: document.getElementById("exportExcel")
+    };
+
+    const usd = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 6
+    });
+
+    function createScenario(index, values = {}) {
+      return {
+        id: index,
+        name: values.name || `Scenario ${index}`,
+        inputTokens: values.inputTokens ?? 1000,
+        outputTokens: values.outputTokens ?? 500,
+        monthlyRuns: values.monthlyRuns ?? 1000
+      };
+    }
+
+    function clampNumber(value, fallback) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    }
+
+    function normalizeScenario(scenario) {
+      return {
+        ...scenario,
+        name: String(scenario.name || `Scenario ${scenario.id}`).trim() || `Scenario ${scenario.id}`,
+        inputTokens: Math.max(0, clampNumber(scenario.inputTokens, 0)),
+        outputTokens: Math.max(0, clampNumber(scenario.outputTokens, 0)),
+        monthlyRuns: Math.max(1, clampNumber(scenario.monthlyRuns, 1))
+      };
+    }
+
+    function formatUsd(value) {
+      if (value >= 1000) return usd.format(Math.round(value));
+      if (value >= 1) return usd.format(Number(value.toFixed(2)));
+      if (value >= 0.01) return usd.format(Number(value.toFixed(4)));
+      return usd.format(Number(value.toFixed(6)));
+    }
+
+    function formatPerMillion(value) {
+      if (value >= 1) return usd.format(Number(value.toFixed(2)));
+      if (value >= 0.01) return usd.format(Number(value.toFixed(4)));
+      return usd.format(Number(value.toFixed(6)));
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function escapeXml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&apos;");
+    }
+
+    function titleizeProvider(value) {
+      const key = String(value || "").trim().toLowerCase();
+      const labels = {
+        openai: "OpenAI",
+        mistralai: "Mistral"
+      };
+      return labels[key] || (key ? key.charAt(0).toUpperCase() + key.slice(1) : "Autre");
+    }
+
+    function normalizeApiModel(model) {
+      const id = model.id || model.canonical_slug || "";
+      if (!id) return null;
+
+      const prompt = Number.parseFloat(String(model.pricing && model.pricing.prompt));
+      const completion = Number.parseFloat(String(model.pricing && model.pricing.completion));
+      if (!Number.isFinite(prompt) || !Number.isFinite(completion)) return null;
+
+      const providerKey = id.includes("/") ? id.split("/")[0] : "";
+
+      return {
+        id,
+        name: model.name || id,
+        provider: titleizeProvider(providerKey),
+        inputPerMillion: prompt * 1000000,
+        outputPerMillion: completion * 1000000
+      };
+    }
+
+    function findApiMatch(apiModels, watch) {
+      for (const alias of watch.aliases) {
+        const exact = apiModels.find((model) => model.id === alias);
+        if (exact) return exact;
+      }
+
+      for (const alias of watch.aliases) {
+        const prefixed = apiModels.find((model) => model.id.startsWith(`${alias}-`));
+        if (prefixed) return prefixed;
+      }
+
+      return null;
+    }
+
+    function resolveWatchlist(apiModels) {
+      return WATCHLIST.map((watch) => {
+        const match = findApiMatch(apiModels, watch);
+        if (match) {
+          return {
+            key: watch.key,
+            label: watch.label,
+            provider: match.provider,
+            id: match.id,
+            inputPerMillion: match.inputPerMillion,
+            outputPerMillion: match.outputPerMillion,
+            source: "live"
+          };
+        }
+
+        return {
+          key: watch.key,
+          label: watch.label,
+          provider: titleizeProvider(watch.id.split("/")[0]),
+          id: watch.id,
+          inputPerMillion: watch.fallbackInput,
+          outputPerMillion: watch.fallbackOutput,
+          source: "fallback"
+        };
+      });
+    }
+
+    function ensureSelection() {
+      const availableKeys = new Set(state.models.map((model) => model.key));
+      state.selectedKeys = new Set([...state.selectedKeys].filter((key) => availableKeys.has(key)));
+      if (state.selectedKeys.size === 0) {
+        state.selectedKeys = new Set(state.models.map((model) => model.key));
+      }
+    }
+
+    function ensureActiveScenario() {
+      if (state.scenarios.some((scenario) => scenario.id === state.activeScenarioId)) return;
+      state.activeScenarioId = state.scenarios[0] ? state.scenarios[0].id : null;
+    }
+
+    function canAccessStep(step) {
+      if (step < 3) return true;
+      return state.selectedKeys.size > 0 && state.scenarios.length > 0;
+    }
+
+    function setStep(step) {
+      state.step = step;
+      elements.panels.forEach((panel, index) => panel.classList.toggle("active", index + 1 === step));
+      elements.tabs.forEach((tab, index) => {
+        const number = index + 1;
+        tab.classList.toggle("active", number === step);
+        tab.classList.toggle("done", number < step);
+        tab.disabled = number === 3 && !canAccessStep(3);
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function requestStep(step) {
+      if (step === 3 && !canAccessStep(3)) {
+        setStep(2);
+        return;
+      }
+      setStep(step);
+    }
+
+    function updateSourceStatus() {
+      const liveCount = state.models.filter((model) => model.source === "live").length;
+      let kind = "loading";
+      let label = "Chargement...";
+
+      if (!state.isLoading) {
+        if (liveCount === WATCHLIST.length) {
+          kind = "live";
+          label = "OpenRouter live";
+        } else if (liveCount > 0) {
+          kind = "live";
+          label = `OpenRouter + fallback (${liveCount}/${WATCHLIST.length})`;
+        } else {
+          kind = "fallback";
+          label = "Fallback local";
+        }
+      }
+
+      elements.sourceStatus.className = `source-pill ${kind}`;
+      elements.sourceStatus.textContent = label;
+    }
+
+    async function loadModels() {
+      if (state.isLoading) return;
+
+      state.isLoading = true;
+      updateSourceStatus();
+      renderModelGrid();
+
+      try {
+        const response = await fetch(OPENROUTER_MODELS_URL, {
+          headers: { Accept: "application/json" }
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const payload = await response.json();
+        const apiModels = (payload.data || []).map(normalizeApiModel).filter(Boolean);
+        state.models = resolveWatchlist(apiModels);
+      } catch (error) {
+        state.models = resolveWatchlist([]);
+      } finally {
+        state.isLoading = false;
+        ensureSelection();
+        sync();
+      }
+    }
+
+    function getSelectedModels() {
+      return state.models.filter((model) => state.selectedKeys.has(model.key));
+    }
+
+    function getScenarioById(id) {
+      return state.scenarios.find((scenario) => scenario.id === id) || null;
+    }
+
+    function getActiveScenario() {
+      return normalizeScenario(getScenarioById(state.activeScenarioId) || state.scenarios[0]);
+    }
+
+    function computeRowsForScenario(scenario) {
+      const normalizedScenario = normalizeScenario(scenario);
+      return getSelectedModels()
+        .map((model) => {
+          const inputRequestCost = (normalizedScenario.inputTokens / 1000000) * model.inputPerMillion;
+          const outputRequestCost = (normalizedScenario.outputTokens / 1000000) * model.outputPerMillion;
+          const requestCost = inputRequestCost + outputRequestCost;
+          const inputMonthlyCost = inputRequestCost * normalizedScenario.monthlyRuns;
+          const outputMonthlyCost = outputRequestCost * normalizedScenario.monthlyRuns;
+
+          return {
+            scenario: normalizedScenario,
+            model,
+            inputRequestCost,
+            outputRequestCost,
+            requestCost,
+            inputMonthlyCost,
+            outputMonthlyCost,
+            monthlyCost: inputMonthlyCost + outputMonthlyCost
+          };
+        })
+        .sort((a, b) => a.requestCost - b.requestCost);
+    }
+
+    function computeScenarioSummaries() {
+      return state.scenarios.map((scenario) => {
+        const normalizedScenario = normalizeScenario(scenario);
+        const rows = computeRowsForScenario(normalizedScenario);
+        return {
+          scenario: normalizedScenario,
+          rows,
+          best: rows[0] || null
+        };
+      });
+    }
+
+    function updateActions() {
+      const count = state.selectedKeys.size;
+      elements.scenariosMeta.textContent = `${state.scenarios.length} scenario${state.scenarios.length > 1 ? "s" : ""}`;
+      elements.modelsMeta.textContent = `${count} modele${count > 1 ? "s" : ""}`;
+      elements.goStep3.disabled = count === 0 || state.scenarios.length === 0;
+      elements.goStep3.textContent = count > 0
+        ? `Comparer ${count} modele${count > 1 ? "s" : ""} →`
+        : "Comparer →";
+      elements.tabs[2].disabled = !canAccessStep(3);
+      elements.exportExcel.disabled = count === 0 || state.scenarios.length === 0;
+    }
+
+    function renderScenarioList() {
+      ensureActiveScenario();
+
+      elements.scenarioList.innerHTML = state.scenarios.map((scenario) => {
+        const normalized = normalizeScenario(scenario);
+        const active = normalized.id === state.activeScenarioId;
+        return `
+          <div class="scenario-card ${active ? "active" : ""}" data-scenario-id="${normalized.id}">
+            <div class="scenario-card-head">
+              <div class="meta">Scenario ${normalized.id}</div>
+              <div class="toolbar-right">
+                <button type="button" class="btn-ghost" data-action="set-active" data-scenario-id="${normalized.id}">Activer</button>
+                <button type="button" class="btn-ghost" data-action="remove-scenario" data-scenario-id="${normalized.id}" ${state.scenarios.length === 1 ? "disabled" : ""}>Supprimer</button>
+              </div>
+            </div>
+            <div class="scenario-grid">
+              <div class="field">
+                <label>Nom</label>
+                <input type="text" value="${escapeHtml(normalized.name)}" data-field="name" data-scenario-id="${normalized.id}">
+              </div>
+              <div class="field">
+                <label>Tokens input</label>
+                <input type="number" min="0" step="100" value="${normalized.inputTokens}" data-field="inputTokens" data-scenario-id="${normalized.id}">
+              </div>
+              <div class="field">
+                <label>Tokens output</label>
+                <input type="number" min="0" step="100" value="${normalized.outputTokens}" data-field="outputTokens" data-scenario-id="${normalized.id}">
+              </div>
+              <div class="field">
+                <label>Executions / mois</label>
+                <input type="number" min="1" step="100" value="${normalized.monthlyRuns}" data-field="monthlyRuns" data-scenario-id="${normalized.id}">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderModelGrid() {
+      if (state.isLoading && state.models.length === 0) {
+        elements.modelGrid.innerHTML = '<div class="empty">Chargement des modeles...</div>';
+        return;
+      }
+
+      if (state.models.length === 0) {
+        elements.modelGrid.innerHTML = '<div class="empty">Aucun modele.</div>';
+        return;
+      }
+
+      elements.modelGrid.innerHTML = state.models.map((model) => {
+        const checked = state.selectedKeys.has(model.key);
+        return `
+          <label class="model-card ${checked ? "selected" : ""}">
+            <input type="checkbox" data-model-key="${escapeHtml(model.key)}" ${checked ? "checked" : ""}>
+            <div class="model-main">
+              <div class="model-top">
+                <div>
+                  <div class="model-name">${escapeHtml(model.label)}</div>
+                  <div class="model-id">${escapeHtml(model.id)}</div>
+                </div>
+                <span class="model-source ${model.source}">${model.source === "live" ? "live" : "fallback"}</span>
+              </div>
+              <div class="price-grid">
+                <div class="price-box">
+                  <span>Input</span>
+                  <strong>${formatPerMillion(model.inputPerMillion)} / 1M</strong>
+                </div>
+                <div class="price-box">
+                  <span>Output</span>
+                  <strong>${formatPerMillion(model.outputPerMillion)} / 1M</strong>
+                </div>
+              </div>
+            </div>
+          </label>
+        `;
+      }).join("");
+    }
+
+    function renderMatrix(summaries) {
+      const selectedModels = getSelectedModels();
+
+      if (summaries.length === 0 || selectedModels.length === 0) {
+        elements.matrixHeadRow.innerHTML = '<th>Scenario</th>';
+        elements.matrixBody.innerHTML = '<tr><td class="empty">Aucun resultat.</td></tr>';
+        return;
+      }
+
+      elements.matrixHeadRow.innerHTML = `
+        <th>Scenario</th>
+        ${selectedModels.map((model) => `<th>${escapeHtml(model.label)}</th>`).join("")}
+      `;
+
+      elements.matrixBody.innerHTML = summaries.map((summary) => {
+        const cells = selectedModels.map((model) => {
+          const row = summary.rows.find((entry) => entry.model.key === model.key);
+          if (!row) return '<td>-</td>';
+          return `
+            <td>
+              <div class="cell-stack">
+                <strong>${formatUsd(row.monthlyCost)}</strong>
+                <div class="cell-sub">${formatUsd(row.requestCost)} / req.</div>
+              </div>
+            </td>
+          `;
+        }).join("");
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(summary.scenario.name)}</strong><div class="cell-sub">${summary.scenario.inputTokens.toLocaleString("fr-FR")} in / ${summary.scenario.outputTokens.toLocaleString("fr-FR")} out</div></td>
+            ${cells}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderScenarioTabs(summaries) {
+      if (summaries.length === 0) {
+        elements.scenarioTabs.innerHTML = "";
+        return;
+      }
+
+      elements.scenarioTabs.innerHTML = summaries.map((summary) => {
+        const active = summary.scenario.id === state.activeScenarioId;
+        return `<button type="button" class="scenario-tab ${active ? "active" : ""}" data-scenario-tab="${summary.scenario.id}">${escapeHtml(summary.scenario.name)}</button>`;
+      }).join("");
+    }
+
+    function renderChart(container, rows, totalKey, inputKey, outputKey) {
+      if (rows.length === 0) {
+        container.innerHTML = '<div class="chart-empty">Aucun modele selectionne.</div>';
+        return;
+      }
+
+      const maxValue = Math.max(...rows.map((row) => row[totalKey]), 0.000001);
+      container.innerHTML = `
+        <div class="chart-list">
+          ${rows.map((row) => {
+            const totalWidth = Math.max((row[totalKey] / maxValue) * 100, 4);
+            const inputShare = row[totalKey] > 0 ? (row[inputKey] / row[totalKey]) * 100 : 0;
+            const outputShare = row[totalKey] > 0 ? (row[outputKey] / row[totalKey]) * 100 : 0;
+            return `
+              <div class="chart-row">
+                <div class="chart-head">
+                  <span>${escapeHtml(row.model.label)}</span>
+                  <strong>${formatUsd(row[inputKey])} + ${formatUsd(row[outputKey])}</strong>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-stack" style="width:${totalWidth}%">
+                    <div class="bar-fill input" style="width:${inputShare}%"></div>
+                    <div class="bar-fill output" style="width:${outputShare}%"></div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderTable(rows) {
+      if (rows.length === 0) {
+        elements.resultsBody.innerHTML = '<tr><td colspan="3" class="empty">Aucun modele selectionne.</td></tr>';
+        return;
+      }
+
+      elements.resultsBody.innerHTML = rows.map((row) => {
+        return `
+          <tr>
+            <td>
+              <div class="table-model">${escapeHtml(row.model.label)}</div>
+              <div class="table-id">${escapeHtml(row.model.id)}</div>
+            </td>
+            <td class="num">${formatUsd(row.requestCost)}<div class="table-id">${formatUsd(row.inputRequestCost)} + ${formatUsd(row.outputRequestCost)}</div></td>
+            <td class="num">${formatUsd(row.monthlyCost)}<div class="table-id">${formatUsd(row.inputMonthlyCost)} + ${formatUsd(row.outputMonthlyCost)}</div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderCompare() {
+      const summaries = computeScenarioSummaries();
+      renderMatrix(summaries);
+      renderScenarioTabs(summaries);
+
+      const activeSummary = summaries.find((summary) => summary.scenario.id === state.activeScenarioId) || summaries[0] || null;
+      if (activeSummary) {
+        state.activeScenarioId = activeSummary.scenario.id;
+      }
+
+      renderChart(elements.requestChart, activeSummary ? activeSummary.rows : [], "requestCost", "inputRequestCost", "outputRequestCost");
+      renderTable(activeSummary ? activeSummary.rows : []);
+    }
+
+    function sync() {
+      ensureActiveScenario();
+      updateSourceStatus();
+      updateActions();
+      renderScenarioList();
+      renderModelGrid();
+      renderCompare();
+    }
+
+    function addScenario() {
+      const scenario = createScenario(state.nextScenarioId, {
+        name: `Scenario ${state.nextScenarioId}`
+      });
+      state.scenarios.push(scenario);
+      state.activeScenarioId = scenario.id;
+      state.nextScenarioId += 1;
+      sync();
+    }
+
+    function removeScenario(id) {
+      if (state.scenarios.length === 1) return;
+      state.scenarios = state.scenarios.filter((scenario) => scenario.id !== id);
+      ensureActiveScenario();
+      sync();
+    }
+
+    function updateScenarioField(id, field, value) {
+      state.scenarios = state.scenarios.map((scenario) => {
+        if (scenario.id !== id) return scenario;
+        return {
+          ...scenario,
+          [field]: field === "name" ? value : clampNumber(value, scenario[field])
+        };
+      });
+      ensureActiveScenario();
+      updateActions();
+      renderCompare();
+    }
+
+    function toggleModel(key) {
+      if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
+      else state.selectedKeys.add(key);
+      sync();
+    }
+
+    const utf8Encoder = new TextEncoder();
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let index = 0; index < 256; index += 1) {
+        let crc = index;
+        for (let bit = 0; bit < 8; bit += 1) {
+          crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+        }
+        table[index] = crc >>> 0;
+      }
+      return table;
+    })();
+
+    function encodeUtf8(value) {
+      return utf8Encoder.encode(String(value));
+    }
+
+    function crc32(bytes) {
+      let crc = 0xffffffff;
+      for (const byte of bytes) {
+        crc = CRC32_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function getDosDateTime(date = new Date()) {
+      const year = Math.max(date.getFullYear(), 1980);
+      const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
+      const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+      return { dosTime, dosDate };
+    }
+
+    function columnName(index) {
+      let value = index + 1;
+      let name = "";
+      while (value > 0) {
+        const remainder = (value - 1) % 26;
+        name = String.fromCharCode(65 + remainder) + name;
+        value = Math.floor((value - 1) / 26);
+      }
+      return name;
+    }
+
+    function sanitizeSheetName(name, fallback) {
+      const cleaned = String(name || fallback)
+        .replace(/[\\/*?:[\]]/g, " ")
+        .trim()
+        .slice(0, 31);
+      return cleaned || fallback;
+    }
+
+    function buildXlsxCell(value, rowIndex, columnIndex) {
+      const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return `<c r="${ref}"><v>${value}</v></c>`;
+      }
+      const text = value === null || value === undefined ? "" : String(value);
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`;
+    }
+
+    function buildWorksheetXml(rows) {
+      const xmlRows = rows.map((row, rowIndex) => {
+        const cells = row.map((value, columnIndex) => buildXlsxCell(value, rowIndex, columnIndex)).join("");
+        return `<row r="${rowIndex + 1}">${cells}</row>`;
+      }).join("");
+
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${xmlRows}</sheetData>
+</worksheet>`;
+    }
+
+    function buildStylesXml() {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="1">
+    <font>
+      <sz val="11"/>
+      <name val="Calibri"/>
+    </font>
+  </fonts>
+  <fills count="2">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+  </fills>
+  <borders count="1">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+  </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+</styleSheet>`;
+    }
+
+    function buildWorkbookXml(sheetNames) {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    ${sheetNames.map((sheetName, index) => `<sheet name="${escapeXml(sheetName)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}
+  </sheets>
+</workbook>`;
+    }
+
+    function buildWorkbookRelsXml(sheetNames) {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${sheetNames.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("")}
+  <Relationship Id="rId${sheetNames.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+    }
+
+    function buildRootRelsXml() {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
+</Relationships>`;
+    }
+
+    function buildContentTypesXml(sheetNames) {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+  <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
+  ${sheetNames.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}
+</Types>`;
+    }
+
+    function buildAppXml(sheetNames) {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+  <Application>OpenAI Codex</Application>
+  <DocSecurity>0</DocSecurity>
+  <ScaleCrop>false</ScaleCrop>
+  <HeadingPairs>
+    <vt:vector size="2" baseType="variant">
+      <vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant>
+      <vt:variant><vt:i4>${sheetNames.length}</vt:i4></vt:variant>
+    </vt:vector>
+  </HeadingPairs>
+  <TitlesOfParts>
+    <vt:vector size="${sheetNames.length}" baseType="lpstr">
+      ${sheetNames.map((sheetName) => `<vt:lpstr>${escapeXml(sheetName)}</vt:lpstr>`).join("")}
+    </vt:vector>
+  </TitlesOfParts>
+  <Company></Company>
+  <LinksUpToDate>false</LinksUpToDate>
+  <SharedDoc>false</SharedDoc>
+  <HyperlinksChanged>false</HyperlinksChanged>
+  <AppVersion>16.0300</AppVersion>
+</Properties>`;
+    }
+
+    function buildCoreXml() {
+      const timestamp = new Date().toISOString();
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <dc:creator>OpenAI Codex</dc:creator>
+  <cp:lastModifiedBy>OpenAI Codex</cp:lastModifiedBy>
+  <dcterms:created xsi:type="dcterms:W3CDTF">${timestamp}</dcterms:created>
+  <dcterms:modified xsi:type="dcterms:W3CDTF">${timestamp}</dcterms:modified>
+</cp:coreProperties>`;
+    }
+
+    function createZipBlob(files) {
+      const zipParts = [];
+      const centralDirectory = [];
+      let offset = 0;
+      const { dosTime, dosDate } = getDosDateTime();
+
+      files.forEach((file) => {
+        const nameBytes = encodeUtf8(file.name);
+        const dataBytes = typeof file.data === "string" ? encodeUtf8(file.data) : file.data;
+        const crc = crc32(dataBytes);
+
+        const localHeader = new Uint8Array(30 + nameBytes.length);
+        const localView = new DataView(localHeader.buffer);
+        localView.setUint32(0, 0x04034b50, true);
+        localView.setUint16(4, 20, true);
+        localView.setUint16(6, 0, true);
+        localView.setUint16(8, 0, true);
+        localView.setUint16(10, dosTime, true);
+        localView.setUint16(12, dosDate, true);
+        localView.setUint32(14, crc, true);
+        localView.setUint32(18, dataBytes.length, true);
+        localView.setUint32(22, dataBytes.length, true);
+        localView.setUint16(26, nameBytes.length, true);
+        localView.setUint16(28, 0, true);
+        localHeader.set(nameBytes, 30);
+
+        zipParts.push(localHeader, dataBytes);
+
+        const centralHeader = new Uint8Array(46 + nameBytes.length);
+        const centralView = new DataView(centralHeader.buffer);
+        centralView.setUint32(0, 0x02014b50, true);
+        centralView.setUint16(4, 20, true);
+        centralView.setUint16(6, 20, true);
+        centralView.setUint16(8, 0, true);
+        centralView.setUint16(10, 0, true);
+        centralView.setUint16(12, dosTime, true);
+        centralView.setUint16(14, dosDate, true);
+        centralView.setUint32(16, crc, true);
+        centralView.setUint32(20, dataBytes.length, true);
+        centralView.setUint32(24, dataBytes.length, true);
+        centralView.setUint16(28, nameBytes.length, true);
+        centralView.setUint16(30, 0, true);
+        centralView.setUint16(32, 0, true);
+        centralView.setUint16(34, 0, true);
+        centralView.setUint16(36, 0, true);
+        centralView.setUint32(38, 0, true);
+        centralView.setUint32(42, offset, true);
+        centralHeader.set(nameBytes, 46);
+        centralDirectory.push(centralHeader);
+
+        offset += localHeader.length + dataBytes.length;
+      });
+
+      const centralStart = offset;
+      let centralSize = 0;
+      centralDirectory.forEach((entry) => {
+        zipParts.push(entry);
+        centralSize += entry.length;
+      });
+
+      const endRecord = new Uint8Array(22);
+      const endView = new DataView(endRecord.buffer);
+      endView.setUint32(0, 0x06054b50, true);
+      endView.setUint16(4, 0, true);
+      endView.setUint16(6, 0, true);
+      endView.setUint16(8, files.length, true);
+      endView.setUint16(10, files.length, true);
+      endView.setUint32(12, centralSize, true);
+      endView.setUint32(16, centralStart, true);
+      endView.setUint16(20, 0, true);
+      zipParts.push(endRecord);
+
+      return new Blob(zipParts, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
+
+    function createXlsxBlob(worksheets) {
+      const sheetNames = worksheets.map((worksheet, index) => sanitizeSheetName(worksheet.name, `Sheet${index + 1}`));
+      const files = [
+        { name: "[Content_Types].xml", data: buildContentTypesXml(sheetNames) },
+        { name: "_rels/.rels", data: buildRootRelsXml() },
+        { name: "docProps/app.xml", data: buildAppXml(sheetNames) },
+        { name: "docProps/core.xml", data: buildCoreXml() },
+        { name: "xl/workbook.xml", data: buildWorkbookXml(sheetNames) },
+        { name: "xl/_rels/workbook.xml.rels", data: buildWorkbookRelsXml(sheetNames) },
+        { name: "xl/styles.xml", data: buildStylesXml() },
+        ...worksheets.map((worksheet, index) => ({
+          name: `xl/worksheets/sheet${index + 1}.xml`,
+          data: buildWorksheetXml(worksheet.rows)
+        }))
+      ];
+
+      return createZipBlob(files);
+    }
+
+    function exportExcel() {
+      const summaries = computeScenarioSummaries();
+      const selectedModels = getSelectedModels();
+      if (summaries.length === 0 || selectedModels.length === 0) return;
+
+      const summaryRows = [
+        ["Scenario", "Input Tokens", "Output Tokens", "Executions / mois", "Cheapest", "Par requete", "Par mois"]
+      ];
+
+      summaries.forEach((summary) => {
+        summaryRows.push([
+          summary.scenario.name,
+          summary.scenario.inputTokens,
+          summary.scenario.outputTokens,
+          summary.scenario.monthlyRuns,
+          summary.best ? summary.best.model.label : "",
+          summary.best ? summary.best.requestCost : "",
+          summary.best ? summary.best.monthlyCost : ""
+        ]);
+      });
+
+      const detailRows = [
+        ["Scenario", "Modele", "Model ID", "Source", "Input / 1M", "Output / 1M", "Request Input", "Request Output", "Request Total", "Monthly Input", "Monthly Output", "Monthly Total"]
+      ];
+
+      summaries.forEach((summary) => {
+        summary.rows.forEach((row) => {
+          detailRows.push([
+            summary.scenario.name,
+            row.model.label,
+            row.model.id,
+            row.model.source,
+            row.model.inputPerMillion,
+            row.model.outputPerMillion,
+            row.inputRequestCost,
+            row.outputRequestCost,
+            row.requestCost,
+            row.inputMonthlyCost,
+            row.outputMonthlyCost,
+            row.monthlyCost
+          ]);
+        });
+      });
+
+      const matrixHeader = ["Scenario", ...selectedModels.flatMap((model) => [`${model.label} / req.`, `${model.label} / mois`])];
+      const matrixRows = [matrixHeader];
+
+      summaries.forEach((summary) => {
+        const row = [summary.scenario.name];
+        selectedModels.forEach((model) => {
+          const entry = summary.rows.find((item) => item.model.key === model.key);
+          row.push(entry ? entry.requestCost : "");
+          row.push(entry ? entry.monthlyCost : "");
+        });
+        matrixRows.push(row);
+      });
+
+      const blob = createXlsxBlob([
+        { name: "Summary", rows: summaryRows },
+        { name: "Detailed", rows: detailRows },
+        { name: "Matrix", rows: matrixRows }
+      ]);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "token-estimator-results.xlsx";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    elements.goStep2.addEventListener("click", () => requestStep(2));
+    elements.backTo1.addEventListener("click", () => requestStep(1));
+    elements.backTo2.addEventListener("click", () => requestStep(2));
+    elements.backTo1From3.addEventListener("click", () => requestStep(1));
+    elements.goStep3.addEventListener("click", () => requestStep(3));
+    elements.refreshModels.addEventListener("click", loadModels);
+    elements.addScenario.addEventListener("click", addScenario);
+    elements.exportExcel.addEventListener("click", exportExcel);
+
+    elements.tabs.forEach((tab) => {
+      tab.addEventListener("click", () => requestStep(Number(tab.dataset.step)));
+    });
+
+    elements.scenarioList.addEventListener("input", (event) => {
+      const input = event.target.closest("input[data-field][data-scenario-id]");
+      if (!input) return;
+      updateScenarioField(Number(input.dataset.scenarioId), input.dataset.field, input.value);
+    });
+
+    elements.scenarioList.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-action][data-scenario-id]");
+      if (button) {
+        const id = Number(button.dataset.scenarioId);
+        if (button.dataset.action === "remove-scenario") removeScenario(id);
+        if (button.dataset.action === "set-active") {
+          state.activeScenarioId = id;
+          sync();
+        }
+        return;
+      }
+
+      const card = event.target.closest(".scenario-card[data-scenario-id]");
+      if (!card) return;
+      state.activeScenarioId = Number(card.dataset.scenarioId);
+      sync();
+    });
+
+    elements.modelGrid.addEventListener("change", (event) => {
+      const checkbox = event.target.closest('input[type="checkbox"][data-model-key]');
+      if (!checkbox) return;
+      toggleModel(checkbox.dataset.modelKey);
+    });
+
+    elements.scenarioTabs.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-scenario-tab]");
+      if (!button) return;
+      state.activeScenarioId = Number(button.dataset.scenarioTab);
+      renderCompare();
+      renderScenarioList();
+    });
+
+    sync();
+    loadModels();
+  </script>
+</body>
+</html>
