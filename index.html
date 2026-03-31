@@ -1671,15 +1671,22 @@
         const id = Number(button.dataset.scenarioId);
         if (button.dataset.action === "remove-scenario") removeScenario(id);
         if (button.dataset.action === "set-active") {
-          state.activeScenarioId = id;
-          sync();
+          if (state.activeScenarioId !== id) {
+            state.activeScenarioId = id;
+            sync();
+          }
         }
         return;
       }
 
+      // Let form controls keep focus while the user edits a scenario.
+      if (event.target.closest("input, label")) return;
+
       const card = event.target.closest(".scenario-card[data-scenario-id]");
       if (!card) return;
-      state.activeScenarioId = Number(card.dataset.scenarioId);
+      const nextScenarioId = Number(card.dataset.scenarioId);
+      if (state.activeScenarioId === nextScenarioId) return;
+      state.activeScenarioId = nextScenarioId;
       sync();
     });
 
